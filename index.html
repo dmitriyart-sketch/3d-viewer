@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3D-просмотр</title>
+<style>
+  html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
+  #wrap{height:100%;display:flex;flex-direction:column}
+  #drop{flex:1;display:flex;align-items:center;justify-content:center;border:2px dashed #3d444d;border-radius:12px;margin:16px;cursor:pointer;transition:border-color .15s}
+  #drop.drag{border-color:#58a6ff}
+  #drop p{font-size:15px;line-height:1.5;padding:0 24px;text-align:center}
+  #hint{font-size:12px;color:#8b949e;padding:0 24px;text-align:center}
+  #viewer{flex:1;display:none;min-height:0}
+  #viewer.show{display:block}
+  #viewer canvas{width:100%!important;height:100%!important}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="drop">
+    <p>Перетащи .glb из чата сюда<br>или нажми, чтобы выбрать файл</p>
+  </div>
+  <div id="hint">Модель не загружается никуда — открывается прямо в этом окне</div>
+</div>
+<div id="viewer"></div>
+
+<script src="https://unpkg.com/gltf-viewer@1.0.0/dist/gltf-viewer.min.js"></script>
+<script>
+(function(){
+  var drop=document.getElementById('drop'), viewer=document.getElementById('viewer');
+  var input=document.createElement('input'); input.type='file'; input.accept='.glb,.gltf,.zip';
+  drop.addEventListener('click',function(){input.click();});
+  drop.addEventListener('dragover',function(e){e.preventDefault();drop.classList.add('drag');});
+  drop.addEventListener('dragleave',function(){drop.classList.remove('drag');});
+  drop.addEventListener('drop',function(e){e.preventDefault();drop.classList.remove('drag');var f=e.dataTransfer.files[0];if(f)openFile(f);});
+  input.addEventListener('change',function(){if(input.files[0])openFile(input.files[0]);});
+  function openFile(f){
+    var url=URL.createObjectURL(f);
+    viewer.classList.add('show');
+    var el=document.createElement('div'); el.style.height='100%';
+    viewer.appendChild(el);
+    var v=window.GltfViewer ? new window.GltfViewer(el) : null;
+    if(v){ v.load(url).catch(function(err){drop.style.display='flex';viewer.classList.remove('show');drop.querySelector('p').textContent='Не открылось: '+err.message;}); }
+    else { drop.querySelector('p').textContent='Просмотрщик не загрузился (нет сети к unpkg).'; }
+  }
+})();
+</script>
+</body>
+</html>
