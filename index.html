@@ -1,18 +1,405 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
-  <head>
-    <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#0d0f14" />
-    <meta name="referrer" content="no-referrer" />
-    <title>3D-вьювер · сценарии освещения</title>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>3D Viewer</title>
+<script src="https://telegram.org/js/telegram-web-app.js" onerror="void 0"></script>
+<style>
+  :root { --bg:#0b0d12; --panel:rgba(20,24,33,.82); --text:#e6ebf5; --dim:#8b95a8; --accent:#4c9aff; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow:hidden; }
+  #stage { position:fixed; inset:0; }
+  canvas { display:block; width:100%; height:100%; touch-action:none; outline:none; }
+  #top { position:fixed; top:0; left:0; right:0; padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;
+    background:linear-gradient(to bottom, rgba(0,0,0,.55), transparent); pointer-events:none; z-index:5; }
+  #name { font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #meta { font-size:12px; color:var(--dim); margin-top:2px; }
+  #bar { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 14px);
+    display:none; gap:6px; padding:6px; background:var(--panel); border-radius:16px;
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); z-index:5; }
+  #bar button { width:44px; height:44px; border:0; border-radius:12px; background:transparent; color:var(--text);
+    font-size:20px; cursor:pointer; }
+  #bar button.on { background:var(--accent); color:#fff; }
+  #bar button:active { transform:scale(.94); }
+  #status { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:14px; padding:24px; text-align:center; z-index:10; background:var(--bg); transition:opacity .3s; }
+  #status.hide { opacity:0; pointer-events:none; }
+  #status .msg { font-size:15px; max-width:420px; line-height:1.45; word-break:break-word; }
+  #status .err { color:#ff7b7b; }
+  #progress { width:220px; height:6px; border-radius:3px; background:#1d2330; overflow:hidden; }
+  #progress i { display:block; height:100%; width:0; background:var(--accent); transition:width .15s; }
+  .spin { width:34px; height:34px; border:3px solid #1d2330; border-top-color:var(--accent);
+    border-radius:50%; animation:sp 0.9s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="top"><div id="name"></div><div id="meta"></div></div>
+<div id="bar">
+  <button id="bRot"  title="Авто-вращение">🔄</button>
+  <button id="bWire" title="Каркас">🕸</button>
+  <button id="bGrid" title="Сетка" class="on">▦</button>
+  <button id="bBg"   title="Фон">🎨</button>
+  <button id="bAnim" title="Анимация" style="display:none">⏯</button>
+  <button id="bReset" title="Сбросить вид">⟲</button>
+</div>
+<div id="status">
+  <div class="spin" id="spin"></div>
+  <div class="msg" id="msg">Загрузка…</div>
+  <div id="progress"><i></i></div>
+</div>
+
+<!-- Код вьювера (запускается после выбора рабочего CDN) -->
+<script type="text/plain" id="app-src">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ====== НАСТРОЙКА: репозиторий с зашифрованными моделями ======
+const GH_REPO = 'dmitriyart-sketch/3d-models';
+const GH_BRANCH = 'main';
+// ==============================================================
+const RAW = 'https://raw.githubusercontent.com/' + GH_REPO + '/' + GH_BRANCH + '/models/';
+
+const $ = (id) => document.getElementById(id);
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) {
+  try { tg.ready(); tg.expand(); tg.setHeaderColor('#0b0d12'); tg.setBackgroundColor('#0b0d12'); } catch (e) {}
+  try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
+}
+
+function showError(text) {
+  $('spin').style.display = 'none';
+  $('progress').style.display = 'none';
+  $('msg').className = 'msg err';
+  $('msg').textContent = text;
+  $('status').classList.remove('hide');
+}
+function errText(e) { return String((e && e.message) || e); }
+
+// Ловим тихие ошибки (в three.js r160 исключения внутри onLoad не доходят до onError)
+window.addEventListener('unhandledrejection', (e) => {
+  console.error(e.reason);
+  if (!$('status').classList.contains('hide')) showError('Ошибка: ' + errText(e.reason));
+});
+window.addEventListener('error', (e) => {
+  if (!$('status').classList.contains('hide')) showError('Ошибка: ' + e.message);
+});
+
+// ---- билет доступа: ID (16 симв.) + ключ (43 симв.) ----
+const TICKET_RE = /^(mdl_[A-Za-z0-9_-]{12})([A-Za-z0-9_-]{43})$/;
+function getTicket() {
+  const h = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const q = new URLSearchParams(location.search);
+  const sp = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;
+  return h.get('t') || q.get('t') || sp || q.get('tgWebAppStartParam') || h.get('tgWebAppStartParam') || '';
+}
+const tm = TICKET_RE.exec(getTicket());
+if (!tm) {
+  showError('Модель не указана. Открой её кнопкой из сообщения бота.');
+  throw new Error('no ticket');
+}
+const id = tm[1], secret = tm[2];
+
+// ---- сцена ----
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const BGS = ['#0b0d12', '#1c2230', '#d9dee8', '#ffffff'];
+let bgIdx = 0;
+scene.background = new THREE.Color(BGS[bgIdx]);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+camera.position.set(2, 1.5, 3);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.autoRotateSpeed = 2.0;
+
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(3, 6, 4);
+scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.5));
+
+function resize() {
+  const w = stage.clientWidth || window.innerWidth;
+  const h = stage.clientHeight || window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+resize();
+
+// ---- состояние ----
+let root = null, grid = null, mixer = null, clips = [], playing = true;
+const home = { pos: new THREE.Vector3(), target: new THREE.Vector3() };
+const clock = new THREE.Clock();
+
+function fitCamera(obj) {
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const radius = Math.max(size.length() / 2, 0.001);
+  const fov = THREE.MathUtils.degToRad(camera.fov);
+  const hfov = 2 * Math.atan(Math.tan(fov / 2) * camera.aspect);
+  const dist = (radius / Math.sin(Math.min(fov, hfov) / 2)) * 1.05;
+  const dir = new THREE.Vector3(0.8, 0.5, 1).normalize();
+  camera.position.copy(center).addScaledVector(dir, dist);
+  camera.near = dist / 200;
+  camera.far = dist * 200;
+  camera.updateProjectionMatrix();
+  controls.target.copy(center);
+  controls.minDistance = dist * 0.05;
+  controls.maxDistance = dist * 12;
+  controls.update();
+  home.pos.copy(camera.position);
+  home.target.copy(center);
+
+  const gs = Math.max(size.x, size.z, radius) * 2.5;
+  grid = new THREE.GridHelper(gs, 20, 0x4c9aff, 0x39414f);
+  grid.position.set(center.x, box.min.y, center.z);
+  grid.material.transparent = true;
+  grid.material.opacity = 0.35;
+  scene.add(grid);
+}
+
+function triCount(obj) {
+  let n = 0;
+  obj.traverse((o) => {
+    if (o.isMesh && o.geometry) {
+      const g = o.geometry;
+      n += g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+    }
+  });
+  return Math.round(n);
+}
+function fmt(n) { return n.toLocaleString('ru-RU'); }
+
+// ---- загрузка и расшифровка ----
+function b64uToBytes(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const b = atob(s);
+  const a = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+  return a;
+}
+
+async function download(url, onProgress) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (r.status === 404) throw new Error('404');
+  if (!r.ok) throw new Error('http ' + r.status);
+  const total = +r.headers.get('content-length') || 0;
+  if (!r.body || !r.body.getReader) return await r.arrayBuffer();
+  const rd = r.body.getReader();
+  const chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    onProgress(got, total);
+  }
+  const out = new Uint8Array(got);
+  let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out.buffer;
+}
+
+// ---- разбор GLB: основной режим + запасной (текстуры через <img>) ----
+function withTimeout(p, ms) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('таймаут разбора модели')), ms);
+    p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); });
+  });
+}
+
+function parseOnce(glb, noBitmap) {
+  const saved = window.createImageBitmap;
+  // GLTFLoader проверяет наличие createImageBitmap при создании парсера (синхронно внутри parse)
+  if (noBitmap) window.createImageBitmap = undefined;
+  try {
+    const draco = new DRACOLoader();
+    draco.setDecoderPath(window.__THREE_BASE + '/examples/jsm/libs/draco/gltf/');
+    const loader = new GLTFLoader();
+    loader.setDRACOLoader(draco);
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    return loader.parseAsync(glb, '');
+  } finally {
+    if (noBitmap) window.createImageBitmap = saved;
+  }
+}
+
+async function parseGlb(glb) {
+  try {
+    return await withTimeout(parseOnce(glb, false), 20000);
+  } catch (e) {
+    console.warn('Основной разбор не удался, пробую запасной режим:', e);
+    $('msg').textContent = 'Разбор модели (запасной режим)…';
+    return await withTimeout(parseOnce(glb, true), 90000);
+  }
+}
+
+function onModel(gltf, meta) {
+  root = gltf.scene;
+  scene.add(root);
+  fitCamera(root);
+  clips = gltf.animations || [];
+  if (clips.length) {
+    mixer = new THREE.AnimationMixer(root);
+    clips.forEach((c) => mixer.clipAction(c).play());
+    $('bAnim').style.display = '';
+    $('bAnim').classList.add('on');
+  }
+  $('meta').textContent = (meta.size / 1048576).toFixed(1) + ' МБ · ' + fmt(triCount(root)) + ' треуг.'
+    + (clips.length ? ' · анимация' : '');
+  $('bar').style.display = 'flex';
+  $('status').classList.add('hide');
+}
+
+(async function load() {
+  if (!(window.crypto && window.crypto.subtle)) {
+    showError('Браузер не поддерживает расшифровку (нужен HTTPS и современный браузер).');
+    return;
+  }
+  let buf;
+  try {
+    buf = await download(RAW + id + '.bin', (got, total) => {
+      if (total) $('progress').firstElementChild.style.width = Math.min(100, (got / total) * 100) + '%';
+      $('msg').textContent = 'Загрузка модели… ' + (got / 1048576).toFixed(1) + ' МБ';
+    });
+  } catch (e) {
+    showError(e.message === '404'
+      ? 'Ссылка не найдена или срок её действия (48 часов) истёк.'
+      : 'Не удалось скачать модель. Проверь интернет (raw.githubusercontent.com должен открываться).');
+    return;
+  }
+
+  $('msg').textContent = 'Расшифровка…';
+  let plain;
+  try {
+    const k = await crypto.subtle.importKey('raw', b64uToBytes(secret), 'AES-GCM', false, ['decrypt']);
+    const u = new Uint8Array(buf);
+    plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, k, u.slice(12));
+  } catch (e) {
+    showError('Не удалось расшифровать модель: ссылка неполная или повреждена.');
+    return;
+  }
+
+  try {
+    const metaLen = new DataView(plain).getUint32(0, false);
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(plain, 4, metaLen)));
+    if (meta.expires && meta.expires * 1000 < Date.now()) {
+      showError('Срок действия ссылки (48 часов) истёк.');
+      return;
+    }
+    const glb = plain.slice(4 + metaLen);
+    plain = null;
+    $('name').textContent = meta.name;
+    document.title = meta.name;
+    $('progress').style.display = 'none';
+    $('msg').textContent = 'Разбор модели… (' + (glb.byteLength / 1048576).toFixed(1) + ' МБ)';
+    const gltf = await parseGlb(glb);
+    onModel(gltf, meta);
+  } catch (e) {
+    console.error(e);
+    showError('Не удалось открыть модель: ' + errText(e));
+  }
+})();
+
+// ---- кнопки ----
+$('bRot').onclick = (e) => { controls.autoRotate = !controls.autoRotate; e.currentTarget.classList.toggle('on', controls.autoRotate); };
+$('bWire').onclick = (e) => {
+  const on = e.currentTarget.classList.toggle('on');
+  if (!root) return;
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.wireframe = on; });
+  });
+};
+$('bGrid').onclick = (e) => { const on = e.currentTarget.classList.toggle('on'); if (grid) grid.visible = on; };
+$('bBg').onclick = () => { bgIdx = (bgIdx + 1) % BGS.length; scene.background = new THREE.Color(BGS[bgIdx]); };
+$('bAnim').onclick = (e) => { playing = !playing; e.currentTarget.classList.toggle('on', playing); };
+$('bReset').onclick = () => { camera.position.copy(home.pos); controls.target.copy(home.target); controls.update(); };
+
+// ---- рендер ----
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  if (mixer && playing) mixer.update(dt);
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+
+<!-- Загрузчик: выбирает рабочее зеркало CDN, затем запускает вьювер -->
+<script>
+(function () {
+  var V = '0.160.0';
+  var BASES = [
+    'https://cdn.jsdelivr.net/npm/three@' + V,
+    'https://fastly.jsdelivr.net/npm/three@' + V,
+    'https://gcore.jsdelivr.net/npm/three@' + V,
+    'https://unpkg.com/three@' + V
+  ];
+  function fail(t) {
+    document.getElementById('spin').style.display = 'none';
+    document.getElementById('progress').style.display = 'none';
+    var m = document.getElementById('msg');
+    m.className = 'msg err';
+    m.textContent = t;
+  }
+  function probe(base) {
+    return new Promise(function (res, rej) {
+      var c = new AbortController();
+      var t = setTimeout(function () { c.abort(); rej(new Error('timeout')); }, 7000);
+      fetch(base + '/build/three.module.min.js', { method: 'HEAD', signal: c.signal })
+        .then(function (r) { clearTimeout(t); if (r.ok) res(base); else rej(new Error('bad')); })
+        .catch(function (e) { clearTimeout(t); rej(e); });
+    });
+  }
+  function start(base) {
+    window.__THREE_BASE = base;
+    var map = document.createElement('script');
+    map.type = 'importmap';
+    map.textContent = JSON.stringify({ imports: {
+      'three': base + '/build/three.module.min.js',
+      'three/addons/': base + '/examples/jsm/'
+    }});
+    document.head.appendChild(map);
+    var app = document.createElement('script');
+    app.type = 'module';
+    app.textContent = document.getElementById('app-src').textContent;
+    document.body.appendChild(app);
+  }
+  window.addEventListener('error', function (e) {
+    if (e && e.message && /import|module|three/i.test(e.message)) fail('Не удалось загрузить 3D-движок: ' + e.message);
+  });
+  if (!window.Promise || !Promise.any || !window.AbortController) {
+    fail('Этот браузер слишком старый для 3D-вьювера. Обнови Telegram или браузер.');
+    return;
+  }
+  Promise.any(BASES.map(probe)).then(start, function () {
+    fail('Не удалось загрузить библиотеку three.js ни с одного CDN. Проверь интернет или включи VPN на телефоне.');
+  });
+})();
+</script>
+</body>
 </html>
