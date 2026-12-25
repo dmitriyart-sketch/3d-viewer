@@ -70,7 +70,10 @@ const GH_BRANCH = 'main';
 const RAW = 'https://raw.githubusercontent.com/' + GH_REPO + '/' + GH_BRANCH + '/models/';
 const $ = (id) => document.getElementById(id);
 const tg = window.Telegram && window.Telegram.WebApp;
-if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor('#0b0d12'); tg.setBackgroundColor('#0b0d12'); } catch (e) {} }
+if (tg) {
+  try { tg.ready(); tg.expand(); tg.setHeaderColor('#0b0d12'); tg.setBackgroundColor('#0b0d12'); } catch (e) {}
+  try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
+}
 
 function showError(text) {
   $('spin').style.display = 'none';
