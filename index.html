@@ -33,10 +33,8 @@ canvas { display:block; width:100%; height:100%; touch-action:none; outline:none
 #progress { width:220px; height:6px; border-radius:3px; background:#1d2330; overflow:hidden; }
 #progress i { display:block; height:100%; width:0; background:var(--accent); transition:width .15s; }
 .spin { width:34px; height:34px; border:3px solid #1d2330; border-top-color:var(--accent);
-  border-radius:50%; animation:sp 0.9s linear infinite; }
+  border-radius:50%; animation:sp .9s linear infinite; }
 @keyframes sp { to { transform:rotate(360deg); } }
-
-/* ---- нижние панели настроек ---- */
 .panel { position:fixed; left:8px; right:8px; bottom:calc(env(safe-area-inset-bottom) + 8px); max-width:520px;
   margin:0 auto; max-height:48vh; display:none; flex-direction:column; background:rgba(20,24,33,.95);
   border-radius:16px; backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); z-index:7;
@@ -77,18 +75,16 @@ select { padding:10px; border-radius:10px; border:1px solid #2b3345; background:
   <button id="bGrid" title="Сетка" class="on">▦</button>
   <button id="bBg" title="Фон">🎨</button>
   <button id="bLight" title="Освещение и HDRI">💡</button>
-  <button id="bMat" title="Прозрачность и стекло">👻</button>
+  <button id="bMat" title="Материалы">💎</button>
   <button id="bAnim" title="Анимация" style="display:none">⏯</button>
   <button id="bReset" title="Сбросить вид">⟲</button>
 </div>
 
-<!-- Панель освещения -->
 <div class="panel" id="pLight">
-  <div class="ph"><b>💡 Освещение</b><button class="x" data-close="1">✕</button></div>
+  <div class="ph"><b>💡 Освещение</b><button class="x">✕</button></div>
   <div class="pb">
     <div class="lbl">Сценарий</div>
     <div class="chips" id="presets"></div>
-
     <div class="lbl">HDRI-окружение</div>
     <div class="row">
       <select id="hdriSel"><option value="">— встроенный сценарий —</option></select>
@@ -97,7 +93,12 @@ select { padding:10px; border-radius:10px; border:1px solid #2b3345; background:
     <div class="row"><button class="btn" id="hdriLocal">📁 Своя HDRI с устройства</button></div>
     <input type="file" id="hdriFile" style="display:none">
     <div class="hint" id="hdriHint">Постоянные HDRI добавляются через бота: отправь ему файл .hdr или .exr.</div>
-
+    <div class="lbl">Цветопередача</div>
+    <div class="row"><select id="toneSel">
+      <option value="neutral">Neutral (точный цвет металла)</option>
+      <option value="aces">ACES (контрастно)</option>
+      <option value="agx">AgX (мягкие блики)</option>
+    </select></div>
     <div class="lbl">Настройки</div>
     <div id="lightSliders"></div>
     <label class="chk"><input type="checkbox" id="cEnvBg"> Показывать окружение как фон</label>
@@ -105,15 +106,13 @@ select { padding:10px; border-radius:10px; border:1px solid #2b3345; background:
   </div>
 </div>
 
-<!-- Панель прозрачности и стекла -->
 <div class="panel" id="pMat">
-  <div class="ph"><b>👻 Прозрачность и стекло</b><button class="x" data-close="1">✕</button></div>
+  <div class="ph"><b>💎 Материалы</b><button class="x">✕</button></div>
   <div class="pb">
+    <div class="hint" id="matInfo"></div>
     <div id="matSliders"></div>
-    <label class="chk"><input type="checkbox" id="cDouble"> Видеть обратные грани (для «внутренностей»)</label>
-    <label class="chk"><input type="checkbox" id="cAuto" checked> Авто-стекло по названию материала</label>
-    <div class="hint" id="glassInfo"></div>
-
+    <label class="chk"><input type="checkbox" id="cDouble"> Видеть обратные грани</label>
+    <label class="chk"><input type="checkbox" id="cAuto" checked> Авто-стекло по названию (для моделей не из скрипта)</label>
     <div class="lbl">Отдельные детали</div>
     <div class="row">
       <button class="btn" id="bPick">👆 Выбрать деталь</button>
@@ -122,12 +121,18 @@ select { padding:10px; border-radius:10px; border:1px solid #2b3345; background:
     <div class="card" id="selCard" style="display:none">
       <div class="cname" id="selName"></div>
       <div class="row">
-        <button class="btn" id="selGlass">💎 Сделать стеклом</button>
+        <button class="btn" id="selGlass">💎 Стекло</button>
+        <button class="btn" id="selMetal">⚙️ Металл</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="selGlow">✨ Свечение</button>
         <button class="btn" id="selHide">🙈 Скрыть</button>
       </div>
+      <div class="sl"><span>Сила свечения детали</span><output id="selEmOut">×1.0</output>
+        <input type="range" id="selEm" min="0" max="5" step="0.1" value="1"></div>
       <div class="sl"><span>Прозрачность детали</span><output id="selOpOut">100%</output>
         <input type="range" id="selOp" min="0.05" max="1" step="0.05" value="1"></div>
-      <div class="hint">Тап по той же детали ещё раз — выберется то, что находится за ней.</div>
+      <div class="hint">Тап по той же детали ещё раз выберет то, что за ней.</div>
     </div>
     <div class="row"><button class="btn" id="matReset">↺ Сбросить всё</button></div>
   </div>
@@ -139,7 +144,6 @@ select { padding:10px; border-radius:10px; border:1px solid #2b3345; background:
   <div id="progress"><i></i></div>
 </div>
 
-<!-- Код вьювера (запускается после выбора рабочего CDN) -->
 <script type="text/plain" id="app-src">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -147,11 +151,15 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
-// ====== НАСТРОЙКА: репозиторий с зашифрованными моделями и HDRI ======
+// ====== НАСТРОЙКА: репозиторий с моделями и HDRI ======
 const GH_REPO = 'dmitriyart-sketch/3d-models';
 const GH_BRANCH = 'main';
-// =====================================================================
+// =======================================================
 const RAW_ROOT = 'https://raw.githubusercontent.com/' + GH_REPO + '/' + GH_BRANCH + '/';
 const RAW = RAW_ROOT + 'models/';
 
@@ -161,7 +169,6 @@ if (tg) {
   try { tg.ready(); tg.expand(); tg.setHeaderColor('#0b0d12'); tg.setBackgroundColor('#0b0d12'); } catch (e) {}
   try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
 }
-
 function showError(text) {
   $('spin').style.display = 'none';
   $('progress').style.display = 'none';
@@ -170,8 +177,6 @@ function showError(text) {
   $('status').classList.remove('hide');
 }
 function errText(e) { return String((e && e.message) || e); }
-
-// Ловим тихие ошибки (исключения внутри onLoad не доходят до onError)
 window.addEventListener('unhandledrejection', (e) => {
   console.error(e.reason);
   if (!$('status').classList.contains('hide')) showError('Ошибка: ' + errText(e.reason));
@@ -180,7 +185,7 @@ window.addEventListener('error', (e) => {
   if (!$('status').classList.contains('hide')) showError('Ошибка: ' + e.message);
 });
 
-// ---- билет доступа: ID (16 симв.) + ключ (43 симв.) ----
+// ---- билет доступа ----
 const TICKET_RE = /^(mdl_[A-Za-z0-9_-]{12})([A-Za-z0-9_-]{43})$/;
 function getTicket() {
   const h = new URLSearchParams(location.hash.replace(/^#/, ''));
@@ -199,17 +204,20 @@ const id = tm[1], secret = tm[2];
 const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+const TONES = {
+  neutral: THREE.NeutralToneMapping || THREE.ACESFilmicToneMapping,
+  aces: THREE.ACESFilmicToneMapping,
+  agx: THREE.AgXToneMapping || THREE.ACESFilmicToneMapping
+};
+renderer.toneMapping = TONES.aces;
 stage.appendChild(renderer.domElement);
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
 
 const scene = new THREE.Scene();
 const BGS = ['#0b0d12', '#1c2230', '#d9dee8', '#ffffff'];
 let bgIdx = 0;
 scene.background = new THREE.Color(BGS[bgIdx]);
-
 const pmrem = new THREE.PMREMGenerator(renderer);
-// Эти возможности есть только в three.js r162+. На старой версии просто скрываем соответствующие ползунки.
 const HAS_ENV_ROT = 'environmentRotation' in scene;
 const HAS_ENV_INT = 'environmentIntensity' in scene;
 
@@ -220,7 +228,6 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.autoRotateSpeed = 2.0;
 
-// Источники света: три направленных (в группе, чтобы их можно было вращать) + рассеянный
 const rig = new THREE.Group();
 scene.add(rig);
 const keyL = new THREE.DirectionalLight(0xffffff, 1.2);
@@ -230,10 +237,27 @@ rig.add(keyL, fillL, rimL);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x445566, 0.5);
 scene.add(hemi);
 
+// ---- ореол свечения: отдельный проход только по светящимся деталям ----
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
+composer.renderToScreen = false;
+composer.setPixelRatio(1);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.4, 0);
+composer.addPass(bloomPass);
+const overlay = new FullScreenQuad(new THREE.ShaderMaterial({
+  uniforms: { t: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main(){ vec3 c = texture2D(t, vUv).rgb; gl_FragColor = vec4(pow(vec3(1.0) - exp(-c), vec3(1.0 / 2.2)), 1.0); }',
+  blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true
+}));
+const BLACK = new THREE.Color(0x000000);
+const HIDDEN_MAT = new THREE.MeshBasicMaterial({ visible: false });
+
 function resize() {
   const w = stage.clientWidth || window.innerWidth;
   const h = stage.clientHeight || window.innerHeight;
   renderer.setSize(w, h, false);
+  composer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -242,7 +266,7 @@ if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
 resize();
 
 // ---- состояние ----
-let root = null, grid = null, mixer = null, clips = [], playing = true, modelR = 1;
+let root = null, grid = null, mixer = null, clips = [], playing = true, modelR = 1, anyGlow = false;
 const home = { pos: new THREE.Vector3(), target: new THREE.Vector3() };
 const clock = new THREE.Clock();
 
@@ -266,7 +290,6 @@ function fitCamera(obj) {
   controls.update();
   home.pos.copy(camera.position);
   home.target.copy(center);
-
   const gs = Math.max(size.x, size.z, radius) * 2.5;
   grid = new THREE.GridHelper(gs, 20, 0x4c9aff, 0x39414f);
   grid.position.set(center.x, box.min.y, center.z);
@@ -274,7 +297,6 @@ function fitCamera(obj) {
   grid.material.opacity = 0.35;
   scene.add(grid);
 }
-
 function triCount(obj) {
   let n = 0;
   obj.traverse((o) => {
@@ -287,20 +309,15 @@ function triCount(obj) {
 }
 function fmt(n) { return n.toLocaleString('ru-RU'); }
 
-// =====================================================================
-//                    ОСВЕЩЕНИЕ, СЦЕНАРИИ, HDRI
-// =====================================================================
-const S = {
-  preset: 'studio', hdri: null,
+// ================= ОСВЕЩЕНИЕ, СЦЕНАРИИ, HDRI =================
+const DEF_MAT = { opacity: 1, doubleSide: false, autoGlass: true, glassTrans: 1, glassRough: 0.03,
+  glassTint: 0.1, metalRough: 1, glow: 1, bloom: 0.8 };
+const S = Object.assign({
+  preset: 'studio', hdri: null, tone: 'aces',
   exposure: 1, env: 1, key: 1.2, fill: 0, rim: 0, hemi: 0.5,
-  lightRot: 0, envRot: 0, envBg: false, bgBlur: 0.2,
-  // материалы
-  opacity: 1, doubleSide: false, wire: false,
-  autoGlass: true, glassTrans: 1, glassRough: 0.03, glassTint: 0.1
-};
-const DEF_MAT = { opacity: 1, doubleSide: false, autoGlass: true, glassTrans: 1, glassRough: 0.03, glassTint: 0.1 };
+  lightRot: 0, envRot: 0, envBg: false, bgBlur: 0.2, wire: false
+}, DEF_MAT);
 
-// --- процедурные окружения (рисуем сцену и «запекаем» её в PMREM, как RoomEnvironment) ---
 function lerp3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 function dome(stops) {
   const geo = new THREE.SphereGeometry(50, 48, 24);
@@ -316,9 +333,8 @@ function dome(stops) {
     col.set(c, i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }));
   const sc = new THREE.Scene();
-  sc.add(m);
+  sc.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
   return sc;
 }
 function panel(sc, w, h, pos, rgb, k) {
@@ -338,6 +354,16 @@ function ball(sc, pos, r, rgb, k) {
 }
 const ENVS = {
   room: () => new RoomEnvironment(),
+  // контрастная студия: чёткий горизонт и полосы света дают «читаемые» отражения на металле
+  metal: () => {
+    const s = dome([[0, [.18, .17, .16]], [.45, [.06, .06, .065]], [.52, [.85, .87, .9]], [.68, [.22, .24, .28]], [1, [.7, .72, .78]]]);
+    panel(s, 2, 14, [-10, 3, 3], [1, 1, 1], 7);
+    panel(s, 1.2, 14, [10, 3, -2], [1, .96, .9], 9);
+    panel(s, 9, 4, [2, 10, 6], [1, 1, 1], 5);
+    panel(s, 10, 1.5, [0, 4, -11], [.85, .92, 1], 6);
+    panel(s, 5, 3, [3, 2, 11], [1, 1, 1], 2.5);
+    return s;
+  },
   softbox: () => {
     const s = dome([[0, [.03, .03, .035]], [1, [.06, .06, .07]]]);
     panel(s, 7, 5, [6, 6, 6], [1, .97, .92], 9);
@@ -374,15 +400,14 @@ const ENVS = {
 };
 const envCache = {};
 function procEnv(kind) {
-  if (!envCache[kind]) envCache[kind] = pmrem.fromScene(ENVS[kind](), 0.04).texture;
+  if (!envCache[kind]) envCache[kind] = pmrem.fromScene(ENVS[kind](), kind === 'room' ? 0.04 : 0.01).texture;
   return envCache[kind];
 }
 
-// --- сценарии освещения ---
 const POS = { key: [3, 6, 4], fill: [-5, 2, 3], rim: [-2, 4, -6] };
 const PRESETS = [
-  { id: 'studio', name: '🏠 Студия', env: 'room',
-    v: { exposure: 1, env: 1, key: 1.2, fill: 0, rim: 0, hemi: 0.5 }, c: {} },
+  { id: 'studio', name: '🏠 Студия', env: 'room', v: { exposure: 1, env: 1, key: 1.2, fill: 0, rim: 0, hemi: 0.5 } },
+  { id: 'metal', name: '⚙️ Металл', env: 'metal', v: { exposure: 1, env: 1.1, key: 0.8, fill: 0, rim: 0.6, hemi: 0 } },
   { id: 'soft', name: '📸 Софтбокс', env: 'softbox',
     v: { exposure: 1, env: 0.9, key: 1.6, fill: 0.7, rim: 1.2, hemi: 0.1 }, c: { key: '#fff3e6', fill: '#d6e6ff' } },
   { id: 'day', name: '☀️ День', env: 'sky',
@@ -393,18 +418,15 @@ const PRESETS = [
     v: { exposure: 1.1, env: 0.6, key: 0.4, fill: 0, rim: 4, hemi: 0 }, c: { rim: '#a8c8ff' }, p: { rim: [-4, 3, -6] } },
   { id: 'neon', name: '🌃 Неон', env: 'neon',
     v: { exposure: 1, env: 1, key: 1.2, fill: 1.4, rim: 0, hemi: 0 }, c: { key: '#ff3fd0', fill: '#2ee6ff' }, p: { key: [-5, 3, 4], fill: [5, 2, 4] } },
-  { id: 'flat', name: '⬜ Нейтральный', env: 'flat',
-    v: { exposure: 1, env: 1, key: 0, fill: 0, rim: 0, hemi: 0.8 }, c: {} }
+  { id: 'flat', name: '⬜ Нейтральный', env: 'flat', v: { exposure: 1, env: 1, key: 0, fill: 0, rim: 0, hemi: 0.8 } }
 ];
 let lastPreset = 'studio';
 let curBgTex = null;
 
 function setRig(p) {
-  const pos = Object.assign({}, POS, (p && p.p) || {});
-  const col = Object.assign({ key: '#ffffff', fill: '#ffffff', rim: '#ffffff' }, (p && p.c) || {});
-  keyL.position.set(pos.key[0], pos.key[1], pos.key[2]);
-  fillL.position.set(pos.fill[0], pos.fill[1], pos.fill[2]);
-  rimL.position.set(pos.rim[0], pos.rim[1], pos.rim[2]);
+  const pos = Object.assign({}, POS, p.p || {});
+  const col = Object.assign({ key: '#ffffff', fill: '#ffffff', rim: '#ffffff' }, p.c || {});
+  keyL.position.set(...pos.key); fillL.position.set(...pos.fill); rimL.position.set(...pos.rim);
   keyL.color.set(col.key); fillL.color.set(col.fill); rimL.color.set(col.rim);
 }
 function setEnvironment(envTex, bgTex) {
@@ -417,6 +439,7 @@ function applyBackground() {
   else scene.background = new THREE.Color(BGS[bgIdx]);
 }
 function applyLighting() {
+  renderer.toneMapping = TONES[S.tone];
   renderer.toneMappingExposure = S.exposure;
   keyL.intensity = S.key; fillL.intensity = S.fill; rimL.intensity = S.rim; hemi.intensity = S.hemi;
   rig.rotation.y = S.lightRot * Math.PI / 180;
@@ -424,7 +447,6 @@ function applyLighting() {
   if (HAS_ENV_ROT) { scene.environmentRotation.y = er; scene.backgroundRotation.y = er; }
   if (HAS_ENV_INT) scene.environmentIntensity = S.env;
   scene.backgroundBlurriness = S.bgBlur;
-  // для three.js до r163 яркость окружения задаётся в материалах
   for (const rec of mats.values()) {
     rec.orig.envMapIntensity = S.env;
     if (rec.glass) rec.glass.envMapIntensity = S.env;
@@ -442,9 +464,9 @@ function applyPreset(pid) {
 }
 
 // --- HDRI ---
-let hdriList = null;            // список из репозитория (null — ещё не загружен)
-const hdriLocalEntries = [];    // HDRI, выбранные с устройства (только на время сеанса)
-const hdriCache = new Map();    // key -> { tex, env }
+let hdriList = null;
+const hdriLocalEntries = [];
+const hdriCache = new Map();
 let hdriBusy = false;
 
 function kindOf(name) {
@@ -452,7 +474,7 @@ function kindOf(name) {
   return e === 'hdr' ? 'hdr' : e === 'exr' ? 'exr' : 'ldr';
 }
 function setHint(t) { $('hdriHint').textContent = t; }
-function allHdri() { return hdriList ? hdriList.concat(hdriLocalEntries) : hdriLocalEntries.slice(); }
+function allHdri() { return (hdriList || []).concat(hdriLocalEntries); }
 
 async function loadHdriList(force) {
   if (hdriList && !force) return;
@@ -468,7 +490,7 @@ async function loadHdriList(force) {
     hdriList = items
       .filter((i) => i && /^hdr_[A-Za-z0-9_-]{8}\.(hdr|exr|jpg|jpeg|png|webp)$/i.test(String(i.file)))
       .map((i) => ({ key: i.id, name: String(i.name || i.file), fileName: i.file, kind: i.kind || kindOf(i.file), size: +i.size || 0 }));
-    if (!hdriList.length && !hdriLocalEntries.length) setHint('В библиотеке пока пусто. Отправь боту файл .hdr или .exr — он появится здесь.');
+    if (!hdriList.length && !hdriLocalEntries.length) setHint('В библиотеке пока пусто. Отправь боту файл .hdr или .exr.');
     else setHint('HDRI в библиотеке: ' + hdriList.length + '. Постоянные добавляются через бота.');
   } catch (e) {
     console.error(e);
@@ -491,7 +513,6 @@ function fillSelect() {
   });
   sel.value = S.hdri || '';
 }
-
 async function download(url, onProgress, cacheMode) {
   const r = await fetch(url, { cache: cacheMode || 'no-store' });
   if (r.status === 404) throw new Error('404');
@@ -513,7 +534,6 @@ async function download(url, onProgress, cacheMode) {
   for (const c of chunks) { out.set(c, o); o += c.length; }
   return out.buffer;
 }
-
 async function decodeEnvTexture(buf, kind, name) {
   const mime = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[String(name).split('.').pop().toLowerCase()] || '';
   const url = URL.createObjectURL(new Blob([buf], mime ? { type: mime } : {}));
@@ -562,8 +582,7 @@ async function useHdri(e) {
       await new Promise((r) => setTimeout(r, 30));
       const tex = await decodeEnvTexture(buf, e.kind, e.name);
       tex.mapping = THREE.EquirectangularReflectionMapping;
-      const env = pmrem.fromEquirectangular(tex).texture;
-      c = { tex, env };
+      c = { tex, env: pmrem.fromEquirectangular(tex).texture };
       hdriCache.set(e.key, c);
       trimHdriCache(e.key);
     }
@@ -598,9 +617,10 @@ function addSlider(parent, o) {
 }
 const deg = (v) => Math.round(v) + '°';
 const pct = (v) => Math.round(v * 100) + '%';
+const times = (v) => '×' + (+v).toFixed(1);
 [
   { key: 'exposure', label: 'Экспозиция', min: 0.2, max: 3, step: 0.05 },
-  { key: 'env', label: 'Яркость окружения', min: 0, max: 3, step: 0.05 },
+  { key: 'env', label: 'Яркость окружения и отражений', min: 0, max: 3, step: 0.05 },
   { key: 'key', label: 'Основной свет', min: 0, max: 6, step: 0.1 },
   { key: 'fill', label: 'Заполняющий свет', min: 0, max: 4, step: 0.1 },
   { key: 'rim', label: 'Контровой свет', min: 0, max: 6, step: 0.1 },
@@ -608,7 +628,7 @@ const pct = (v) => Math.round(v * 100) + '%';
   { key: 'lightRot', label: 'Поворот света', min: 0, max: 360, step: 5, fmt: deg },
   HAS_ENV_ROT ? { key: 'envRot', label: 'Поворот окружения / HDRI', min: 0, max: 360, step: 5, fmt: deg } : null,
   { key: 'bgBlur', label: 'Размытие фона-окружения', min: 0, max: 1, step: 0.05, fmt: pct }
-].filter(Boolean).forEach((o) => addSlider($('lightSliders'), Object.assign({ on: () => { applyLighting(); } }, o)));
+].filter(Boolean).forEach((o) => addSlider($('lightSliders'), Object.assign({ on: () => applyLighting() }, o)));
 
 PRESETS.forEach((p) => {
   const b = document.createElement('button');
@@ -616,6 +636,7 @@ PRESETS.forEach((p) => {
   b.onclick = () => applyPreset(p.id);
   $('presets').appendChild(b);
 });
+$('toneSel').onchange = (e) => { S.tone = e.target.value; applyLighting(); };
 $('hdriSel').onchange = (e) => {
   const key = e.target.value;
   if (!key) { applyPreset(lastPreset); return; }
@@ -641,13 +662,10 @@ $('lightReset').onclick = () => {
   } else applyPreset(S.preset || lastPreset);
 };
 
-// =====================================================================
-//                    МАТЕРИАЛЫ: ПРОЗРАЧНОСТЬ И СТЕКЛО
-// =====================================================================
+// ================= МАТЕРИАЛЫ: СТЕКЛО, МЕТАЛЛ, СВЕЧЕНИЕ =================
 const meshes = [];
-const mats = new Map();   // оригинальный материал -> запись
-const GLASS_RE = /glass|стекл|windshield|windscreen|visor|transparent|acryl|plexi|витраж|(^|[^a-z])lens/i;
-const GLASS_BASE = { transparent: false, opacity: 1, depthWrite: true };
+const mats = new Map();
+const GLASS_RE = /glass|стекл|steklo|windshield|windscreen|visor|transparent|acryl|plexi|витраж|(^|[^a-z])lens/i;
 const WHITE = new THREE.Color(1, 1, 1);
 
 function collectMaterials() {
@@ -661,28 +679,50 @@ function collectMaterials() {
     arr.forEach((m) => {
       let rec = mats.get(m);
       if (!rec) {
+        ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap'].forEach((k) => {
+          if (m[k]) { m[k].anisotropy = MAX_ANISO; m[k].needsUpdate = true; }
+        });
         rec = {
           orig: m,
-          base: { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, side: m.side },
-          native: !!(m.isMeshPhysicalMaterial && m.transmission > 0.01),   // стекло уже есть в самой модели
-          auto: false, manual: null, mul: 1, glass: null, cur: m, tint: null
+          flags: m.userData.tgbot || null,   // пометки от скрипта экспорта
+          base: {
+            transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, side: m.side,
+            trans: m.transmission || 0, rough: m.roughness, metal: m.metalness,
+            roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap,
+            emissive: m.emissive ? m.emissive.clone() : null,
+            emissiveMap: m.emissiveMap || null,
+            emI: m.emissiveIntensity === undefined ? 1 : m.emissiveIntensity
+          },
+          native: !!(m.isMeshPhysicalMaterial && m.transmission > 0.01),
+          auto: false, glassM: null, metalM: null, glowM: null,
+          mul: 1, glowMul: 1, glass: null, cur: m, tint: null, dark: null, glowMat: null
         };
         mats.set(m, rec);
       }
-      if (GLASS_RE.test(m.name || '') || (arr.length === 1 && GLASS_RE.test(o.name || ''))) rec.auto = true;
+      if (!rec.flags && (GLASS_RE.test(m.name || '') || (arr.length === 1 && GLASS_RE.test(o.name || '')))) rec.auto = true;
     });
     meshes.push(o);
   });
 }
 function isGlass(rec) {
-  if (rec.manual !== null) return rec.manual;
+  if (rec.glassM !== null) return rec.glassM;
   return rec.native || (S.autoGlass && rec.auto);
 }
+function isMetal(rec) {
+  if (rec.metalM !== null) return rec.metalM;
+  if (isGlass(rec)) return false;
+  return rec.flags ? !!rec.flags.metal : rec.base.metal > 0.5;
+}
+function hasOwnGlow(rec) {
+  const e = rec.base.emissive;
+  return !!e && rec.base.emI > 0 && (e.r + e.g + e.b) > 0.001;
+}
+function isGlow(rec) { return rec.glowM !== null ? rec.glowM : hasOwnGlow(rec); }
+
 function buildGlass(rec) {
   const o = rec.orig;
   const c = o.color ? o.color.clone() : new THREE.Color(1, 1, 1);
   const lum = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
-  // тёмный базовый цвет (часто «чёрный» у стекла) сделал бы стекло чёрным — заменяем нейтральным оттенком
   rec.tint = lum > 0.35 ? c : new THREE.Color('#a9c4cc');
   return new THREE.MeshPhysicalMaterial({
     name: (o.name || 'glass') + '_glass',
@@ -690,7 +730,9 @@ function buildGlass(rec) {
     thickness: modelR * 0.02, side: rec.base.side, envMapIntensity: S.env
   });
 }
+
 function applyAll() {
+  anyGlow = false;
   for (const rec of mats.values()) {
     const glass = isGlass(rec);
     let m = rec.orig;
@@ -700,29 +742,59 @@ function applyAll() {
     }
     rec.cur = m;
     let dirty = false;
+    const set = (key, val) => { if (m[key] !== val) { m[key] = val; dirty = true; } };
+    const b = rec.base;
     const own = (m === rec.orig);
-    const b = own ? rec.base : GLASS_BASE;
     const k = S.opacity * rec.mul;
 
     if (glass) {
-      const tOld = m.transmission > 0;
-      m.transmission = rec.native ? Math.min(1, (rec.orig.transmission || 1) * S.glassTrans) : S.glassTrans;
-      if (!rec.native) {
+      const had = m.transmission > 0;
+      // всегда считаем от исходного значения, чтобы ползунок не накапливал ошибку
+      m.transmission = rec.native ? Math.min(1, (b.trans || 1) * S.glassTrans) : S.glassTrans;
+      if ((m.transmission > 0) !== had) dirty = true;
+      if (rec.native) {
+        m.roughness = Math.min(1, b.rough + Math.max(0, S.glassRough - DEF_MAT.glassRough));
+      } else {
         m.roughness = S.glassRough;
         m.color.copy(WHITE).lerp(rec.tint, S.glassTint);
       }
-      if ((m.transmission > 0) !== tOld) dirty = true;
-    } else if (rec.native) {
-      if (rec.orig.transmission > 0) { rec.orig.transmission = 0; dirty = true; }  // «не стекло» для родного стекла
+    } else if (m.isMeshStandardMaterial) {
+      if (rec.native && m.transmission !== 0) { m.transmission = 0; dirty = true; }
+      if (rec.metalM === true && !(rec.flags && rec.flags.metal) && b.metal <= 0.5) {
+        m.metalness = 1; m.roughness = 0.25 * S.metalRough;
+        set('metalnessMap', null); set('roughnessMap', null);
+      } else if (rec.metalM === false) {
+        m.metalness = 0; m.roughness = Math.max(b.rough, 0.5);
+        set('metalnessMap', null); set('roughnessMap', b.roughnessMap);
+      } else {
+        set('metalnessMap', b.metalnessMap); set('roughnessMap', b.roughnessMap);
+        m.metalness = b.metal;
+        m.roughness = b.rough * (isMetal(rec) ? S.metalRough : 1);
+      }
     }
 
-    const tr = b.transparent || k < 0.999;
-    const dw = k < 0.999 ? false : b.depthWrite;
-    const side = S.doubleSide ? THREE.DoubleSide : rec.base.side;
-    if (m.transparent !== tr) { m.transparent = tr; dirty = true; }
-    if (m.depthWrite !== dw) { m.depthWrite = dw; dirty = true; }
-    if (m.side !== side) { m.side = side; dirty = true; }
-    m.opacity = b.opacity * k;
+    if (m.emissive) {
+      if (isGlow(rec)) {
+        anyGlow = true;
+        if (hasOwnGlow(rec)) {
+          m.emissive.copy(b.emissive);
+          set('emissiveMap', b.emissiveMap);
+          m.emissiveIntensity = b.emI * S.glow * rec.glowMul;
+        } else {
+          m.emissive.copy(rec.orig.color || WHITE);
+          set('emissiveMap', rec.orig.map || null);
+          m.emissiveIntensity = S.glow * rec.glowMul;
+        }
+      } else {
+        m.emissiveIntensity = 0;
+      }
+    }
+
+    const tr = (own && b.transparent) || k < 0.999;
+    set('transparent', tr);
+    set('depthWrite', k < 0.999 ? false : (own ? b.depthWrite : true));
+    set('side', S.doubleSide ? THREE.DoubleSide : b.side);
+    m.opacity = (own ? b.opacity : 1) * k;
     m.wireframe = S.wire;
     m.envMapIntensity = S.env;
     if (dirty) m.needsUpdate = true;
@@ -731,17 +803,64 @@ function applyAll() {
     const arr = mesh.userData.origMats.map((o) => mats.get(o).cur);
     mesh.material = mesh.userData.wasArr ? arr : arr[0];
   }
-  updateGlassInfo();
+  updateMatInfo();
   refreshSel();
 }
-function updateGlassInfo() {
-  let n = 0;
-  for (const rec of mats.values()) if (isGlass(rec)) n++;
-  $('glassInfo').textContent = 'Материалов: ' + mats.size + ' · из них стекло: ' + n +
-    '. Если стекло не распозналось — нажми «Выбрать деталь», тапни по нему и включи «Сделать стеклом».';
+
+// материал, которым деталь рисуется в проходе свечения
+function bloomMat(rec) {
+  const c = rec.cur;
+  if (isGlass(rec) || S.opacity * rec.mul < 0.999) return HIDDEN_MAT;
+  const glow = isGlow(rec) && c.emissive;
+  const key = glow ? 'glowMat' : 'dark';
+  if (!rec[key]) rec[key] = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const m = rec[key];
+  const map = glow ? c.emissiveMap : (c.alphaTest > 0 ? c.map : null);
+  if (m.map !== map || m.side !== c.side || m.alphaTest !== c.alphaTest) {
+    m.map = map; m.side = c.side; m.alphaTest = c.alphaTest; m.needsUpdate = true;
+  }
+  if (glow) m.color.copy(c.emissive).multiplyScalar(c.emissiveIntensity);
+  return m;
+}
+function renderBloom() {
+  const bg = scene.background;
+  const gridVis = grid && grid.visible;
+  scene.background = BLACK;
+  if (grid) grid.visible = false;
+  if (selBox) selBox.visible = false;
+  for (const mesh of meshes) {
+    mesh.userData.saved = mesh.material;
+    const arr = mesh.userData.origMats.map((o) => bloomMat(mats.get(o)));
+    mesh.material = mesh.userData.wasArr ? arr : arr[0];
+  }
+  bloomPass.strength = S.bloom;
+  composer.render();
+  for (const mesh of meshes) mesh.material = mesh.userData.saved;
+  scene.background = bg;
+  if (grid) grid.visible = gridVis;
+  if (selBox) selBox.visible = true;
+  renderer.setRenderTarget(null);
+  overlay.material.uniforms.t.value = bloomPass.renderTargetsHorizontal[0].texture;
+  renderer.autoClear = false;
+  overlay.render(renderer);
+  renderer.autoClear = true;
 }
 
-// --- выбор детали по тапу ---
+function countMats() {
+  let metal = 0, glass = 0, glow = 0;
+  for (const rec of mats.values()) {
+    if (isMetal(rec)) metal++;
+    if (isGlass(rec)) glass++;
+    if (isGlow(rec)) glow++;
+  }
+  return { metal, glass, glow };
+}
+function updateMatInfo() {
+  const c = countMats();
+  $('matInfo').textContent = 'Материалов: ' + mats.size + ' · металл: ' + c.metal + ' · стекло: ' + c.glass + ' · свечение: ' + c.glow;
+}
+
+// --- выбор детали ---
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 let pickMode = false, sel = null, selBox = null, downPt = null;
@@ -750,7 +869,7 @@ const hidden = new Set();
 function setPick(on) {
   pickMode = on;
   $('bPick').classList.toggle('on', on);
-  $('bPick').textContent = on ? '👆 Тапни по детали модели…' : '👆 Выбрать деталь';
+  $('bPick').textContent = on ? '👆 Тапни по детали…' : '👆 Выбрать деталь';
 }
 function clearSel() {
   sel = null;
@@ -758,8 +877,8 @@ function clearSel() {
   $('selCard').style.display = 'none';
 }
 function showSel(mesh, rec) {
+  clearSel();
   sel = { mesh, rec };
-  if (selBox) { scene.remove(selBox); selBox.geometry.dispose(); }
   selBox = new THREE.BoxHelper(mesh, 0xffcc33);
   scene.add(selBox);
   $('selCard').style.display = '';
@@ -767,13 +886,15 @@ function showSel(mesh, rec) {
 }
 function refreshSel() {
   if (!sel) return;
-  const nm = sel.rec.orig.name || '(без названия)';
-  $('selName').textContent = 'Материал: ' + nm + (sel.mesh.name ? ' · деталь: ' + sel.mesh.name : '');
-  const g = isGlass(sel.rec);
-  $('selGlass').textContent = g ? '💎 Стекло: включено' : '💎 Сделать стеклом';
-  $('selGlass').classList.toggle('on', g);
-  $('selOp').value = sel.rec.mul;
-  $('selOpOut').textContent = Math.round(sel.rec.mul * 100) + '%';
+  const r = sel.rec;
+  $('selName').textContent = 'Материал: ' + (r.orig.name || '(без названия)') + (sel.mesh.name ? ' · деталь: ' + sel.mesh.name : '');
+  $('selGlass').classList.toggle('on', isGlass(r));
+  $('selMetal').classList.toggle('on', isMetal(r));
+  $('selGlow').classList.toggle('on', isGlow(r));
+  $('selEm').value = r.glowMul;
+  $('selEmOut').textContent = times(r.glowMul);
+  $('selOp').value = r.mul;
+  $('selOpOut').textContent = pct(r.mul);
 }
 function updateUnhide() {
   $('bUnhide').style.display = hidden.size ? '' : 'none';
@@ -787,7 +908,7 @@ function pickAt(x, y) {
   const hits = ray.intersectObjects(meshes, false).filter((h) => h.object.visible);
   if (!hits.length) return;
   let h = hits[0];
-  if (sel && hits.length > 1 && h.object === sel.mesh) h = hits[1];   // повторный тап — берём деталь «за» выбранной
+  if (sel && h.object === sel.mesh) h = hits.find((q) => q.object !== sel.mesh) || h;
   const arr = h.object.userData.origMats;
   const idx = Math.min((h.face && h.face.materialIndex) || 0, arr.length - 1);
   showSel(h.object, mats.get(arr[idx]));
@@ -799,40 +920,55 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (moved < 6 && performance.now() - downPt.t < 500) pickAt(e.clientX, e.clientY);
   downPt = null;
 });
-
 $('bPick').onclick = () => setPick(!pickMode);
-$('selGlass').onclick = () => { if (sel) { sel.rec.manual = !isGlass(sel.rec); applyAll(); } };
+$('selGlass').onclick = () => {
+  if (!sel) return;
+  sel.rec.glassM = !isGlass(sel.rec);
+  if (sel.rec.glassM) sel.rec.metalM = null;
+  applyAll();
+};
+$('selMetal').onclick = () => {
+  if (!sel) return;
+  const on = !isMetal(sel.rec);
+  sel.rec.metalM = on;
+  if (on) sel.rec.glassM = false;
+  applyAll();
+};
+$('selGlow').onclick = () => { if (sel) { sel.rec.glowM = !isGlow(sel.rec); applyAll(); } };
 $('selHide').onclick = () => { if (sel) { sel.mesh.visible = false; hidden.add(sel.mesh); updateUnhide(); clearSel(); } };
 $('bUnhide').onclick = () => { hidden.forEach((m) => { m.visible = true; }); hidden.clear(); updateUnhide(); };
 $('selOp').addEventListener('input', (e) => { if (sel) { sel.rec.mul = parseFloat(e.target.value); applyAll(); } });
+$('selEm').addEventListener('input', (e) => { if (sel) { sel.rec.glowMul = parseFloat(e.target.value); applyAll(); } });
 
 [
-  { key: 'opacity', label: 'Прозрачность модели (видимость)', min: 0.05, max: 1, step: 0.05, fmt: pct },
+  { key: 'glow', label: '✨ Сила свечения', min: 0, max: 5, step: 0.1, fmt: times },
+  { key: 'bloom', label: '✨ Ореол вокруг свечения', min: 0, max: 2.5, step: 0.05 },
+  { key: 'metalRough', label: '⚙️ Шероховатость металла', min: 0.1, max: 3, step: 0.05, fmt: times },
+  { key: 'opacity', label: 'Видимость всей модели', min: 0.05, max: 1, step: 0.05, fmt: pct },
   { key: 'glassTrans', label: 'Прозрачность стекла', min: 0.2, max: 1, step: 0.05, fmt: pct },
   { key: 'glassRough', label: 'Мутность стекла', min: 0, max: 0.6, step: 0.01 },
-  { key: 'glassTint', label: 'Тонировка стекла', min: 0, max: 1, step: 0.05, fmt: pct }
+  { key: 'glassTint', label: 'Тонировка добавленного стекла', min: 0, max: 1, step: 0.05, fmt: pct }
 ].forEach((o) => addSlider($('matSliders'), Object.assign({ on: applyAll }, o)));
 $('cDouble').onchange = (e) => { S.doubleSide = e.target.checked; applyAll(); };
 $('cAuto').onchange = (e) => { S.autoGlass = e.target.checked; applyAll(); };
 $('matReset').onclick = () => {
   Object.assign(S, DEF_MAT);
-  for (const rec of mats.values()) { rec.manual = null; rec.mul = 1; }
+  for (const rec of mats.values()) { rec.glassM = rec.metalM = rec.glowM = null; rec.mul = 1; rec.glowMul = 1; }
   hidden.forEach((m) => { m.visible = true; }); hidden.clear(); updateUnhide();
   clearSel();
   syncUI(); applyAll();
 };
 
-// --- синхронизация интерфейса с состоянием ---
 function syncUI() {
   sliders.forEach((s) => { s.inp.value = S[s.o.key]; s.show(); });
   document.querySelectorAll('#presets .chip').forEach((b) => b.classList.toggle('on', b.dataset.id === S.preset));
   $('hdriSel').value = S.hdri || '';
+  $('toneSel').value = S.tone;
   $('cEnvBg').checked = S.envBg;
   $('cDouble').checked = S.doubleSide;
   $('cAuto').checked = S.autoGlass;
 }
 
-// --- открытие/закрытие панелей ---
 const PANELS = { bLight: 'pLight', bMat: 'pMat' };
 function closePanels() {
   for (const [b, p] of Object.entries(PANELS)) { $(p).classList.remove('open'); $(b).classList.remove('on'); }
@@ -851,17 +987,15 @@ Object.keys(PANELS).forEach((b) => {
 });
 document.querySelectorAll('.panel .x').forEach((b) => { b.onclick = closePanels; });
 
-// ---- разбор GLB: основной режим + запасной (текстуры через <img>) ----
+// ---- разбор GLB ----
 function withTimeout(p, ms) {
   return new Promise((res, rej) => {
     const t = setTimeout(() => rej(new Error('таймаут разбора модели')), ms);
     p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); });
   });
 }
-
 function parseOnce(glb, noBitmap) {
   const saved = window.createImageBitmap;
-  // GLTFLoader проверяет наличие createImageBitmap при создании парсера (синхронно внутри parse)
   if (noBitmap) window.createImageBitmap = undefined;
   try {
     const draco = new DRACOLoader();
@@ -874,7 +1008,6 @@ function parseOnce(glb, noBitmap) {
     if (noBitmap) window.createImageBitmap = saved;
   }
 }
-
 async function parseGlb(glb) {
   try {
     return await withTimeout(parseOnce(glb, false), 20000);
@@ -884,14 +1017,15 @@ async function parseGlb(glb) {
     return await withTimeout(parseOnce(glb, true), 90000);
   }
 }
-
 function onModel(gltf, meta) {
   root = gltf.scene;
   scene.add(root);
   fitCamera(root);
   collectMaterials();
   applyAll();
-  applyLighting();
+  // для металла сразу включаем подходящий свет и точную цветопередачу
+  if (countMats().metal) { S.tone = 'neutral'; applyPreset('metal'); }
+  else applyLighting();
   clips = gltf.animations || [];
   if (clips.length) {
     mixer = new THREE.AnimationMixer(root);
@@ -914,7 +1048,6 @@ function b64uToBytes(s) {
   for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
   return a;
 }
-
 (async function load() {
   if (!(window.crypto && window.crypto.subtle)) {
     showError('Браузер не поддерживает расшифровку (нужен HTTPS и современный браузер).');
@@ -932,7 +1065,6 @@ function b64uToBytes(s) {
       : 'Не удалось скачать модель. Проверь интернет (raw.githubusercontent.com должен открываться).');
     return;
   }
-
   $('msg').textContent = 'Расшифровка…';
   let plain;
   try {
@@ -943,7 +1075,6 @@ function b64uToBytes(s) {
     showError('Не удалось расшифровать модель: ссылка неполная или повреждена.');
     return;
   }
-
   try {
     const metaLen = new DataView(plain).getUint32(0, false);
     const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(plain, 4, metaLen)));
@@ -957,8 +1088,7 @@ function b64uToBytes(s) {
     document.title = meta.name;
     $('progress').style.display = 'none';
     $('msg').textContent = 'Разбор модели… (' + (glb.byteLength / 1048576).toFixed(1) + ' МБ)';
-    const gltf = await parseGlb(glb);
-    onModel(gltf, meta);
+    onModel(await parseGlb(glb), meta);
   } catch (e) {
     console.error(e);
     showError('Не удалось открыть модель: ' + errText(e));
@@ -967,32 +1097,25 @@ function b64uToBytes(s) {
 
 // ---- кнопки ----
 $('bRot').onclick = (e) => { controls.autoRotate = !controls.autoRotate; e.currentTarget.classList.toggle('on', controls.autoRotate); };
-$('bWire').onclick = (e) => {
-  S.wire = e.currentTarget.classList.toggle('on');
-  applyAll();
-};
+$('bWire').onclick = (e) => { S.wire = e.currentTarget.classList.toggle('on'); applyAll(); };
 $('bGrid').onclick = (e) => { const on = e.currentTarget.classList.toggle('on'); if (grid) grid.visible = on; };
 $('bBg').onclick = () => { bgIdx = (bgIdx + 1) % BGS.length; S.envBg = false; applyBackground(); syncUI(); };
 $('bAnim').onclick = (e) => { playing = !playing; e.currentTarget.classList.toggle('on', playing); };
 $('bReset').onclick = () => { camera.position.copy(home.pos); controls.target.copy(home.target); controls.update(); };
 
-// ---- старт: сценарий «Студия» (выглядит так же, как раньше) ----
 applyPreset('studio');
 
-// ---- рендер ----
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta();
   if (mixer && playing) mixer.update(dt);
   controls.update();
   renderer.render(scene, camera);
+  if (anyGlow && S.bloom > 0 && S.glow > 0 && !S.wire) renderBloom();
 });
 </script>
 
-<!-- Загрузчик: выбирает рабочее зеркало CDN, затем запускает вьювер -->
 <script>
 (function () {
-  // Версия three.js. 0.170.0 нужна для поворота окружения/HDRI.
-  // Если что-то пойдёт не так — поставь здесь '0.160.0' (всё, кроме ползунка поворота окружения, продолжит работать).
   var V = '0.170.0';
   var BASES = [
     'https://cdn.jsdelivr.net/npm/three@' + V,
@@ -1038,7 +1161,7 @@ renderer.setAnimationLoop(() => {
     return;
   }
   Promise.any(BASES.map(probe)).then(start, function () {
-    fail('Не удалось загрузить библиотеку three.js ни с одного CDN. Проверь интернет или включи VPN на телефоне.');
+    fail('Не удалось загрузить three.js ни с одного CDN. Проверь интернет или включи VPN.');
   });
 })();
 </script>
